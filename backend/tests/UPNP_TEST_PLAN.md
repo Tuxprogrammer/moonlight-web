@@ -38,7 +38,7 @@
 ```bash
 curl -k https://localhost/api/settings/streaming
 ```
-Attendu : `{"upnp_enabled": true, "video_codec": "auto", "gaming_mode": true}`
+Attendu : `{"upnp_enabled": true, "video_codec": "auto", "gaming_mode": false}`
 
 **POST /api/settings/streaming (disable UPnP)**
 ```bash

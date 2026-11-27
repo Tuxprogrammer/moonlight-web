@@ -542,9 +542,13 @@ export class SettingsView {
     async _loadState() {
         // 1. Try localStorage first (per-browser preferences)
         const stored = localStorage.getItem(STORAGE_KEY);
+        // Stored settings without gaming_mode launch with the server's value
+        // (the backend's fallback for a missing field), so step 2 adopts it.
+        let storedHasGamingMode = false;
         if (stored) {
             try {
                 const data = JSON.parse(stored);
+                storedHasGamingMode = Object.prototype.hasOwnProperty.call(data, 'gaming_mode');
                 this._applySettings(data);
             } catch (err) {
                 console.warn('[Settings] Failed to parse localStorage, falling back to server');
@@ -563,6 +567,10 @@ export class SettingsView {
 
             if (!stored) {
                 this._applySettings(data);
+                await this._saveToStorage();
+            } else if (!storedHasGamingMode) {
+                // Show, and from now on send, what a launch would have used.
+                this._gamingMode = data.gaming_mode === true;
                 await this._saveToStorage();
             }
         } catch (err) {

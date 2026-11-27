@@ -23,6 +23,11 @@ vi.mock('../js/api/BackendClient.js', () => ({
 vi.mock('../js/ui/Toast.js', () => ({
     Toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
 }));
+// jsdom has no fine pointer, so the real check hides the checkbox.
+vi.mock('../js/util/BrowserDetect.js', async (importOriginal) => ({
+    ...(await importOriginal()),
+    supportsGamingMode: () => true,
+}));
 vi.mock('../js/i18n/i18n.js', () => ({
     t: (key) => 'text:' + key,
     getLanguage: () => 'en',
@@ -53,6 +58,39 @@ describe('SettingsView Mouse Gaming Mode default', () => {
         localStorage.setItem(STORAGE_KEY, JSON.stringify({ video_codec: 'auto' }));
         await view._loadState();
         expect(view._gamingMode).toBe(false);
+    });
+
+    it('adopts and saves the server value when stored settings have no gaming_mode', async () => {
+        // The launch falls back to the server's own value for a missing field,
+        // so the box must show that value, whichever way the server is set.
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ video_codec: 'auto' }));
+        BackendClient.getStreamingSettings.mockResolvedValueOnce({ gaming_mode: true });
+        await view._loadState();
+        expect(view._gamingMode).toBe(true);
+        expect(JSON.parse(localStorage.getItem(STORAGE_KEY)).gaming_mode).toBe(true);
+    });
+
+    it('keeps a stored choice even when the server says otherwise', async () => {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ gaming_mode: false }));
+        BackendClient.getStreamingSettings.mockResolvedValueOnce({ gaming_mode: true });
+        await view._loadState();
+        expect(view._gamingMode).toBe(false);
+    });
+
+    it('renders the checkbox unticked for stored settings that have no gaming_mode', async () => {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ video_codec: 'auto' }));
+        await view._loadState();
+        view.render();
+        const box = view.container.querySelector('#settings-gaming-mode');
+        expect(box).not.toBeNull();
+        expect(box.checked).toBe(false);
+    });
+
+    it('renders the checkbox ticked when stored as true', async () => {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ gaming_mode: true }));
+        await view._loadState();
+        view.render();
+        expect(view.container.querySelector('#settings-gaming-mode').checked).toBe(true);
     });
 
     it('is on only when stored as true', async () => {
