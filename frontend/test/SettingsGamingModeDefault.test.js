@@ -1,0 +1,82 @@
+/*
+ * MoonlightWeb — TNR suite.
+ * GPLv3 — see repository LICENSE.
+ *
+ * Mouse Gaming Mode: the box on the Settings page must show what a launch
+ * will send. A launch posts the browser's stored settings as they are, and
+ * the server reads a missing gaming_mode as its own default, off. Stored
+ * settings saved before the field existed (or never saved with it) have no
+ * gaming_mode; the box used to read that as on, so it showed ticked while
+ * every stream started with the mouse uncaptured.
+ */
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+
+vi.mock('../js/api/BackendClient.js', () => ({
+    BackendClient: {
+        getAuthStatus: vi.fn(async () => ({ has_session: false })),
+        getStreamingSettings: vi.fn(async () => ({})),
+        saveStreamingSettings: vi.fn(async () => ({})),
+        getMetricsReporting: vi.fn(),
+        setMetricsReporting: vi.fn(async () => ({ enabled: true })),
+    },
+}));
+vi.mock('../js/ui/Toast.js', () => ({
+    Toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
+}));
+vi.mock('../js/i18n/i18n.js', () => ({
+    t: (key) => 'text:' + key,
+    getLanguage: () => 'en',
+    setLanguage: vi.fn(),
+    AVAILABLE_LANGUAGES: [{ code: 'en', label: 'English' }],
+}));
+
+import { SettingsView } from '../js/ui/SettingsView.js';
+import { BackendClient } from '../js/api/BackendClient.js';
+
+const STORAGE_KEY = 'mw-streaming-settings';
+
+describe('SettingsView Mouse Gaming Mode default', () => {
+    let view;
+
+    beforeEach(() => {
+        document.body.innerHTML = '<div id="settings"></div>';
+        localStorage.clear();
+        vi.clearAllMocks();
+        view = new SettingsView(document.getElementById('settings'), () => {});
+    });
+
+    it('is off before anything is loaded', () => {
+        expect(view._gamingMode).toBe(false);
+    });
+
+    it('stays off for stored settings that have no gaming_mode', async () => {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ video_codec: 'auto' }));
+        await view._loadState();
+        expect(view._gamingMode).toBe(false);
+    });
+
+    it('is on only when stored as true', async () => {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ gaming_mode: true }));
+        await view._loadState();
+        expect(view._gamingMode).toBe(true);
+    });
+
+    it('stays off when stored as false', async () => {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ gaming_mode: false }));
+        await view._loadState();
+        expect(view._gamingMode).toBe(false);
+    });
+
+    it('follows the server on a first visit, and saves what it shows', async () => {
+        BackendClient.getStreamingSettings.mockResolvedValueOnce({ gaming_mode: true });
+        await view._loadState();
+        expect(view._gamingMode).toBe(true);
+        expect(JSON.parse(localStorage.getItem(STORAGE_KEY)).gaming_mode).toBe(true);
+    });
+
+    it('a first visit with no server value is off, and saved as off', async () => {
+        await view._loadState();
+        expect(view._gamingMode).toBe(false);
+        expect(JSON.parse(localStorage.getItem(STORAGE_KEY)).gaming_mode).toBe(false);
+    });
+});

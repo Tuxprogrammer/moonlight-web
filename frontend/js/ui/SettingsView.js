@@ -149,7 +149,8 @@ export class SettingsView {
         this.onClose = onClose || (() => {});
 
         this._videoCodec = CODEC_AUTO;
-        this._gamingMode = true;
+        // Off unless saved on: the same default as the server and the launch.
+        this._gamingMode = false;
         this._showPerformanceStats = false;
         this._streamBitrateMbps = 20;
         this._streamHeight = 1080;
@@ -579,7 +580,11 @@ export class SettingsView {
         // like a stored one (util/CodecAuto.js).
         this._videoCodec = codecAfterAutoMigration(data.video_codec) || CODEC_AUTO;
         this._mediaTrackOnlyH264 = data.media_track_only_h264 === true;
-        this._gamingMode = data.gaming_mode !== false;
+        // Only an explicit true is on. A launch sends the stored settings as
+        // they are, and with no gaming_mode in them the server falls back to
+        // its own default, off; reading a missing value as on showed a ticked
+        // box for a stream that was never captured.
+        this._gamingMode = data.gaming_mode === true;
         this._showPerformanceStats = data.show_performance_stats === true;
         const kbps = data.stream_bitrate || 20000;
         this._streamBitrateMbps = Math.round(kbps / 1000);
