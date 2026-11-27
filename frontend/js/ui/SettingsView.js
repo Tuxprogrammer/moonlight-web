@@ -562,7 +562,7 @@ export class SettingsView {
 
     async _loadState() {
         // 1. Try localStorage first (per-browser preferences)
-        const stored = localStorage.getItem(STORAGE_KEY);
+        let stored = localStorage.getItem(STORAGE_KEY);
         // Stored settings without gaming_mode launch with the server's value
         // (the backend's fallback for a missing field), so step 2 adopts it.
         let storedHasGamingMode = false;
@@ -573,6 +573,9 @@ export class SettingsView {
                 this._applySettings(data);
             } catch (err) {
                 console.warn('[Settings] Failed to parse localStorage, falling back to server');
+                // Unreadable: treat it as a first visit, so the server's
+                // defaults are applied below rather than the built-in ones.
+                stored = null;
             }
         }
 
@@ -591,8 +594,10 @@ export class SettingsView {
                 await this._saveToStorage();
             } else if (!storedHasGamingMode) {
                 // Show, and from now on send, what a launch would have used.
+                // This browser only: opening Settings must not push its other
+                // settings to the server as everyone's defaults.
                 this._gamingMode = data.gaming_mode === true;
-                await this._saveToStorage();
+                await this._saveToStorage({ localOnly: true });
             }
         } catch (err) {
             if (!stored) {
@@ -833,8 +838,9 @@ export class SettingsView {
     }
 
     /** Persist current internal state to localStorage (all clients)
-     *  and to the server (localhost only — updates defaults for all browsers). */
-    async _saveToStorage() {
+     *  and to the server (localhost only — updates defaults for all browsers),
+     *  unless localOnly. */
+    async _saveToStorage({ localOnly = false } = {}) {
         const settings = {
             video_codec: this._videoCodec,
             gaming_mode: this._gamingMode,
@@ -888,7 +894,11 @@ export class SettingsView {
         // Persist to server when on localhost, so settings.json is updated
         // and all other clients get these defaults on first visit.
         const host = window.location.hostname;
-        if ((host === 'localhost' || host === '127.0.0.1') && !BackendClient.adminLocked) {
+        if (
+            !localOnly &&
+            (host === 'localhost' || host === '127.0.0.1') &&
+            !BackendClient.adminLocked
+        ) {
             // PyroWave is a device's own choice (the one on Ethernet), never
             // the codec every other browser starts with: the server's default
             // keeps what it had.

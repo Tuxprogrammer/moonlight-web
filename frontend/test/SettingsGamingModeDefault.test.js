@@ -4,10 +4,11 @@
  *
  * Mouse Gaming Mode: the box on the Settings page must show what a launch
  * will send. A launch posts the browser's stored settings as they are, and
- * the server reads a missing gaming_mode as its own default, off. Stored
- * settings saved before the field existed (or never saved with it) have no
- * gaming_mode; the box used to read that as on, so it showed ticked while
- * every stream started with the mouse uncaptured.
+ * for a missing gaming_mode the server uses its own saved value (default
+ * off). Stored settings saved before the field existed (or never saved with
+ * it) have no gaming_mode; the box used to read that as on, so it showed
+ * ticked while every stream started with the mouse uncaptured. Such settings
+ * now take the server's value, saved in this browser only.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
@@ -68,6 +69,41 @@ describe('SettingsView Mouse Gaming Mode default', () => {
         await view._loadState();
         expect(view._gamingMode).toBe(true);
         expect(JSON.parse(localStorage.getItem(STORAGE_KEY)).gaming_mode).toBe(true);
+    });
+
+    it('adopts a server value of off, and saves it', async () => {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ video_codec: 'auto' }));
+        BackendClient.getStreamingSettings.mockResolvedValueOnce({ gaming_mode: false });
+        await view._loadState();
+        expect(view._gamingMode).toBe(false);
+        expect(JSON.parse(localStorage.getItem(STORAGE_KEY)).gaming_mode).toBe(false);
+    });
+
+    it("adopting the server value never posts this browser's settings to the server", async () => {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ video_codec: 'auto' }));
+        BackendClient.getStreamingSettings.mockResolvedValueOnce({ gaming_mode: true });
+        await view._loadState();
+        expect(BackendClient.saveStreamingSettings).not.toHaveBeenCalled();
+    });
+
+    it('stays off, and saves nothing, when the server cannot be reached', async () => {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ video_codec: 'auto' }));
+        BackendClient.getStreamingSettings.mockRejectedValueOnce(new Error('offline'));
+        await view._loadState();
+        expect(view._gamingMode).toBe(false);
+        expect(JSON.parse(localStorage.getItem(STORAGE_KEY))).toEqual({ video_codec: 'auto' });
+    });
+
+    it('unreadable stored settings are replaced with the server defaults, not built-in ones', async () => {
+        localStorage.setItem(STORAGE_KEY, '{not json');
+        BackendClient.getStreamingSettings.mockResolvedValueOnce({
+            gaming_mode: true,
+            stream_height: 720,
+        });
+        await view._loadState();
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+        expect(saved.gaming_mode).toBe(true);
+        expect(saved.stream_height).toBe(720);
     });
 
     it('keeps a stored choice even when the server says otherwise', async () => {
